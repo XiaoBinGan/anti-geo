@@ -67,6 +67,9 @@
     {
       host: ['google.com'],
       name: 'Google AI Overview',
+      // strict：只在明确命中 AI 概览容器时才分析。
+      // 实测普通搜索结果页会被通用兜底误判成"答案"，把十条自然结果当成引用 —— 113 次里有大量是这种。
+      strict: true,
       answerSelectors: ['#m-x-content', '[data-attrid*="AIOverview"]', 'div[role="region"]'],
       scopeFilter: (el) => /AI Overview|AI 概览|AI 摘要|AI 模式/i.test(el.textContent || ''),
     },
@@ -394,7 +397,8 @@
 
     // ③ 反向定位 —— 从外部引用链接向上找公共祖先。
     //    这样页面上有多少个 div 都不影响耗时：只处理 anchors × 深度 个节点。
-    if (!cands.length) {
+    //    strict 适配器（如 Google AI 概览）跳过：普通搜索页会把自然结果当成引用。
+    if (!cands.length && !ADAPTER?.strict) {
       const stat = new Map(); // el -> 外部引用链接计数
       let anchorBudget = 500;
 
@@ -1050,6 +1054,12 @@
       overrideHit: !!overrideSel,
     };
     if (!roots.length) {
+      // strict 适配器（Google AI 概览）没命中时直接放弃，
+      // 否则普通搜索结果页会被当成"有答案没来源"，横条乱弹。
+      if (ADAPTER?.strict) {
+        ui?.bar?.remove();
+        return;
+      }
       // 没有外链 → findAnswerRoots 全部过滤掉了。退一步找最大正文块，
       // 让纯文本模式仍然能工作（元宝 / 豆包未检索时就是这种情况）
       const fallback = findLargestTextBlock();

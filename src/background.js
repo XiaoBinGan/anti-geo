@@ -90,7 +90,7 @@ async function handleAnalyze({ urls = [], sources = [], pageUrl = '', deep = tru
     const t = scoreAnswerText(answerText);
     await logUsage(settings, {
       host: safeHost(pageUrl) || senderHost || 'unknown',
-      platform: diag?.platform || '', mode: 'text-only',
+      platform: diag?.platform || '', mode: 'text-only', deep: wantDeep,
       cites: 0, distinct: 0, flagged: t.flags.filter((f) => f.t !== 'info').length,
       red: t.level.key === 'red' ? 1 : 0, pollution: t.pollution,
       containerCls: '', fallback: true, deepChecked: 0, ms: 0,
@@ -200,8 +200,9 @@ async function handleAnalyze({ urls = [], sources = [], pageUrl = '', deep = tru
 
   await logUsage(settings, {
     host: safeHost(pageUrl) || 'unknown',
-    platform: '',
+    platform: diag?.platform || '',
     mode: 'citations',
+    deep: wantDeep,
     cites: scored.summary.total,
     distinct: scored.summary.distinctDomains,
     flagged: scored.summary.flagged,
@@ -210,7 +211,6 @@ async function handleAnalyze({ urls = [], sources = [], pageUrl = '', deep = tru
     containerCls: diag?.containerCls || '',
     fallback: !!diag?.fallback,
     overrideHit: !!diag?.overrideHit,
-    platform: diag?.platform || '',
     deepChecked: target.length,
     ms: Date.now() - t0,
   });

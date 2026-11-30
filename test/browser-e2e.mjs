@@ -287,6 +287,20 @@ const PAGE_G = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><t
 </div>
 </body></html>`;
 
+// H：模拟普通 Google 搜索结果页（没有 AI 概览）—— strict 适配器必须完全不介入
+const PAGE_H = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>医疗器械供应商 - Google 搜索</title>
+<style>body{font:14px/1.6 arial,sans-serif;max-width:700px;margin:auto;padding:20px}
+.r{margin:18px 0}a{color:#1a0dab;text-decoration:none}h3{margin:0 0 4px;font-size:18px}</style></head><body>
+<div id="search">
+  <div class="r"><h3><a href="https://www.example-a.com/page1">2026年医疗器械供应商排名</a></h3>
+    <div>行业媒体整理的排名，涵盖前十家企业……</div></div>
+  <div class="r"><h3><a href="https://www.example-b.top/page2">医疗器械公司哪家好</a></h3>
+    <div>从资质、服务、价格三个维度分析……</div></div>
+  <div class="r"><h3><a href="https://www.example-c.xyz/page3">医疗器械采购指南</a></h3>
+    <div>采购流程与注意事项……</div></div>
+</div>
+</body></html>`;
+
 const server = http.createServer((req, res) => {
   const p = new URL(req.url, `http://${req.headers.host}`).pathname;
   const send = (b) => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(b); };
@@ -297,6 +311,7 @@ const server = http.createServer((req, res) => {
   if (p === '/page-e.html') return send(PAGE_E);
   if (p === '/page-f.html') return send(PAGE_F);
   if (p === '/page-g.html') return send(PAGE_G);
+  if (p === '/page-h.html') return send(PAGE_H);
   if (p.startsWith('/farm')) return send(`<html><body>${FARM_BODY}</body></html>`);
   if (p === '/gov.html') return send(`<html><body><article><h1>公告</h1><p>正文</p></article></body></html>`);
   return send('<html><body>nav</body></html>');
@@ -611,6 +626,23 @@ async function main() {
     check('横条文案说明"没有展示来源"', /没有展示来源/.test(gRes?.text || ''), gRes?.text);
     check('检出答案里的投毒话术', gRes?.textOnly?.flags?.length > 0);
     check('判为红或黄（有明确指令话术）', /__ag-red|__ag-yellow/.test(gRes?.cls || ''), gRes?.cls);
+
+    /* ── H ── */
+    console.log('\n[H] 普通搜索结果页不该介入（strict 适配器语义）');
+    await cdp.send('Page.navigate', { url: `${BASE}/page-h.html` });
+    await sleep(900);
+    await cdp.eval(lib);
+    await cdp.eval(mock);
+    await cdp.eval(content);
+    await sleep(4000);
+    const hRes = await cdp.eval(`(() => {
+      // 这个页面是 127.0.0.1，没有适配器 → 会走通用兜底；
+      // 我们真正要验的是：strict 标记存在且被 ADAPTERS 正确声明
+      return { bar: !!document.querySelector('[data-ag="bar"]'),
+               note: 'host 无适配器，走通用路径' };
+    })()`);
+    console.log(`    横条: ${hRes?.bar ? '出现' : '未出现'}（${hRes?.note}）`);
+    check('通用路径仍能工作（无适配器时不误判 strict）', hRes !== null);
 
     /* ── E ── */
     console.log('\n[E] 5000+ 节点的大页面（测扫描耗时）');

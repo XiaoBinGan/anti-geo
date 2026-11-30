@@ -48,14 +48,17 @@ export async function recordUsage(rec) {
     const got = await chrome.storage.local.get(KEY);
     const log = Array.isArray(got[KEY]) ? got[KEY] : [];
 
-    // 同站点 60 秒内只记一条，避免流式生成刷屏
+    // 同站点 60 秒内只记一条，避免流式生成刷屏。
+    // 关键：deep 必须参与合并判断 —— 否则轻量分析和深度核查会被并成一条，
+    // 深度结果（deepChecked / ms / 真实判定）被整条丢弃。0.5.0 的数据就是这么废掉的。
     const last = log[log.length - 1];
     if (
       last &&
       last.host === rec.host &&
       Math.abs((rec.ts || Date.now()) - (last.ts || 0)) < 60_000 &&
       last.mode === rec.mode &&
-      last.cites === rec.cites
+      last.cites === rec.cites &&
+      !!last.deep === !!rec.deep
     ) {
       // 只更新计数
       last.hits = (last.hits || 1) + 1;
@@ -106,6 +109,8 @@ export function summarize(records) {
   if (!Array.isArray(records) || !records.length) return out;
 
   out.total = records.reduce((a, r) => a + (r.hits || 1), 0);
+  out.deepRuns = 0;
+  out.liteRuns = 0;
 
   for (const r of records) {
     const h = r.host || 'unknown';
@@ -121,11 +126,15 @@ export function summarize(records) {
         containerMissing: 0,
         textOnly: 0,
         fallback: 0,
+        deepRuns: 0,
+        liteRuns: 0,
         lastTs: 0,
       };
     }
     const b = out.byHost[h];
     b.runs += n;
+    if (r.deep) { out.deepRuns += n; b.deepRuns = (b.deepRuns || 0) + n; }
+    else { out.liteRuns += n; b.liteRuns = (b.liteRuns || 0) + n; }
     b.cites = Math.max(b.cites, r.cites || 0);
     b.maxPollution = Math.max(b.maxPollution, r.pollution || 0);
     if (r.mode === 'none' || (!r.containerCls && !r.fallback)) b.containerMissing += n;
@@ -182,6 +191,8 @@ export function buildExport(records, meta = {}) {
     version: meta.version || '',
     summary: {
       totalRuns: sum.total,
+      deepRuns: sum.deepRuns,
+      liteRuns: sum.liteRuns,
       hosts: Object.keys(sum.byHost).length,
       pollution: sum.pollutionBuckets,
       containerFailures: sum.failures.map((f) => f.host),

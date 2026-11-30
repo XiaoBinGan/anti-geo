@@ -66,7 +66,24 @@ check('perHost 按次数降序', exp.perHost[0].runs >= exp.perHost[exp.perHost.
 check('原始记录完整保留', exp.records.length === records.length);
 check('导出可 JSON 序列化', typeof JSON.stringify(exp) === 'string');
 
-console.log('\n[7] 空数据不崩');
+console.log('\n[7] deep 与 lite 不能被合并');
+// 这是 0.5.0 的真实事故：lite 和 deep 被并成一条，深度结果整条丢弃，
+// 导致 176 次记录全部 deepChecked=0，三条硬证据一次都没执行过。
+const liteDeep = [
+  { ts: now, host: 'a.com', mode: 'citations', cites: 5, pollution: 10, deep: false, deepChecked: 0, ms: 3, hits: 1 },
+  { ts: now + 100, host: 'a.com', mode: 'citations', cites: 5, pollution: 83, deep: true, deepChecked: 5, ms: 2400, hits: 1 },
+];
+const sumLD = summarize(liteDeep);
+check('lite 与 deep 各占一条', sumLD.total === 2, String(sumLD.total));
+check('统计出 deepRuns = 1', sumLD.deepRuns === 1, String(sumLD.deepRuns));
+check('统计出 liteRuns = 1', sumLD.liteRuns === 1, String(sumLD.liteRuns));
+check('同站点记录了两个次数', sumLD.byHost['a.com'].runs === 2);
+check('byHost 区分 deep/lite', sumLD.byHost['a.com'].deepRuns === 1 && sumLD.byHost['a.com'].liteRuns === 1);
+
+const expLD = buildExport(liteDeep, {});
+check('导出含 deepRuns', expLD.summary.deepRuns === 1, String(expLD.summary.deepRuns));
+
+console.log('\n[8] 空数据不崩');
 const empty = summarize([]);
 check('空数组返回 total=0', empty.total === 0);
 check('空导出可序列化', typeof JSON.stringify(buildExport([], {})) === 'string');
