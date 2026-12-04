@@ -137,9 +137,14 @@ function renderUsage(records) {
   }
 
   st.className = 'status ok';
+  const deepWarn = sum.deepRuns === 0 && sum.total > 0
+    ? '<br/><span style="color:#991b1b">⚠ 深度核查 0 次 —— 三条硬证据（隐藏注入 / 站群模板 / 摘要话术）没有执行，只有域名级评分在工作</span>'
+    : '';
   st.innerHTML =
     `共 <b>${sum.total}</b> 次分析，覆盖 <b>${Object.keys(sum.byHost).length}</b> 个站点` +
-    `　·　红 ${sum.pollutionBuckets.red} / 黄 ${sum.pollutionBuckets.yellow} / 绿 ${sum.pollutionBuckets.green}`;
+    `　·　深度核查 <b>${sum.deepRuns}</b> 次 / 轻量 <b>${sum.liteRuns}</b> 次` +
+    `　·　红 ${sum.pollutionBuckets.red} / 黄 ${sum.pollutionBuckets.yellow} / 绿 ${sum.pollutionBuckets.green}` +
+    deepWarn;
 
   const rows = Object.values(sum.byHost)
     .sort((a, b) => b.runs - a.runs)
@@ -150,10 +155,15 @@ function renderUsage(records) {
       if (b.textOnly) tags.push('<span class="tagbad mute">纯文本</span>');
       if (b.maxPollution >= 55) tags.push('<span class="tagbad warn">检出投毒</span>');
       if (!tags.length) tags.push('<span class="tagbad ok">正常</span>');
+      // 深度核查次数是关键健康指标：为 0 说明只跑了轻量分析
+      const deepCell = b.deepRuns > 0
+        ? `<span style="color:#166534;font-weight:600">${b.deepRuns}</span>`
+        : `<span style="color:#dc2626;font-weight:600">0</span>`;
       return `<tr>
         <td class="host">${esc(b.host)}</td>
         <td>${esc(b.platform || '-')}</td>
         <td>${b.runs}</td>
+        <td>${deepCell}</td>
         <td>${b.cites}</td>
         <td>${b.maxPollution}</td>
         <td>${tags.join(' ')}</td>
@@ -165,7 +175,7 @@ function renderUsage(records) {
   body.innerHTML = `
     <table class="utable">
       <thead><tr>
-        <th>站点</th><th>适配器</th><th>次数</th><th>最多引用</th><th>最高污染度</th><th>状态</th><th>最近</th>
+        <th>站点</th><th>适配器</th><th>次数</th><th>深度核查</th><th>最多引用</th><th>最高污染度</th><th>状态</th><th>最近</th>
       </tr></thead>
       <tbody>${rows}</tbody>
     </table>
